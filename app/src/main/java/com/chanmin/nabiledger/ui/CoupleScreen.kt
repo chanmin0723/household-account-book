@@ -86,7 +86,7 @@ fun CoupleScreen(padding: PaddingValues) {
     }
     val profile by Cloud.profile.collectAsState()
     if (profile == null) {
-        ProfileSetup(padding)
+        ProfileSetup(padding, forCouple = true)
         return
     }
     LaunchedEffect(Unit) { CoupleRepo.start() }
@@ -167,7 +167,7 @@ private fun PairingScreen(padding: PaddingValues, myCode: String) {
                     onClick = {
                         busy = true; msg = null
                         scope.launch {
-                            msg = try { CoupleRepo.requestPair(code) } catch (e: Exception) { "⚠️ " + (e.message ?: "연결하지 못했다냥") }
+                            msg = try { CoupleRepo.requestPair(code) } catch (e: Exception) { "⚠️ " + friendlyCloudError(e) }
                             busy = false
                         }
                     },

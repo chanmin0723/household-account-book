@@ -91,7 +91,7 @@ private fun CenterNote(padding: PaddingValues, text: String) {
 }
 
 @Composable
-internal fun ProfileSetup(padding: PaddingValues) {
+internal fun ProfileSetup(padding: PaddingValues, forCouple: Boolean = false) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -102,18 +102,29 @@ internal fun ProfileSetup(padding: PaddingValues) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        NabiCat(com.chanmin.nabiledger.logic.Mood.HAPPY, Modifier.size(140.dp))
-        Spacer(Modifier.height(12.dp))
-        Text("친구랑 서로 쓴 걸 볼 수 있다냥!", fontWeight = FontWeight.Bold, color = Nabi.Brown)
-        Text(
-            "🙈 숨긴 기록은 절대 공유되지 않아요",
-            fontSize = 12.sp, color = Nabi.BrownSoft
-        )
+        if (forCouple) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CoupleCat(partner = false, angry = false, size = 96.dp)
+                Text(" ♥ ", color = Nabi.PinkDeep, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                CoupleCat(partner = true, angry = false, size = 96.dp)
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("짝꿍이랑 하나의 가계부를 쓴다냥!", fontWeight = FontWeight.Bold, color = Nabi.Brown)
+            Text("먼저 짝꿍에게 보일 이름을 정해줘", fontSize = 12.sp, color = Nabi.BrownSoft)
+        } else {
+            NabiCat(com.chanmin.nabiledger.logic.Mood.HAPPY, Modifier.size(140.dp))
+            Spacer(Modifier.height(12.dp))
+            Text("친구랑 서로 쓴 걸 볼 수 있다냥!", fontWeight = FontWeight.Bold, color = Nabi.Brown)
+            Text(
+                "🙈 숨긴 기록은 절대 공유되지 않아요",
+                fontSize = 12.sp, color = Nabi.BrownSoft
+            )
+        }
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(
             value = name,
             onValueChange = { name = it.take(12) },
-            label = { Text("친구에게 보일 이름") },
+            label = { Text(if (forCouple) "짝꿍에게 보일 이름" else "친구에게 보일 이름") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -128,7 +139,7 @@ internal fun ProfileSetup(padding: PaddingValues) {
                         Cloud.syncAll(LedgerRepository.entries.value)
                         com.chanmin.nabiledger.couple.CoupleRepo.start()
                     } catch (e: Exception) {
-                        error = e.message ?: "시작하지 못했다냥"
+                        error = friendlyCloudError(e)
                     }
                     busy = false
                 }
@@ -424,5 +435,21 @@ private fun FriendDetail(
                 TextButton(onClick = { confirmRemove = false }) { Text("취소") }
             },
         )
+    }
+}
+
+/** Firebase 오류를 사람이 알아들을 말로 */
+internal fun friendlyCloudError(e: Exception): String {
+    val m = e.message.orEmpty()
+    return when {
+        "CONFIGURATION_NOT_FOUND" in m || "OPERATION_NOT_ALLOWED" in m || "ADMIN_ONLY_OPERATION" in m ->
+            "Firebase에서 '익명 로그인'이 꺼져 있어요.\nFirebase 콘솔 → Authentication → 로그인 방법 → 익명을 켜주세요."
+        "PERMISSION_DENIED" in m ->
+            "Firestore 규칙이 막고 있어요. 최신 firestore.rules를 게시했는지 확인해주세요."
+        "NOT_FOUND" in m && "database" in m.lowercase() ->
+            "Firestore 데이터베이스가 아직 없어요. Firebase 콘솔에서 Firestore를 만들어주세요."
+        "UNAVAILABLE" in m || "network" in m.lowercase() ->
+            "인터넷 연결을 확인해줘냥"
+        else -> m.ifBlank { "시작하지 못했다냥" }
     }
 }
