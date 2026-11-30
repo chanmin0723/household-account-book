@@ -90,7 +90,7 @@ data class CoupleSettings(
         copy(days = days.mapIndexed { i, d -> if (i == dow) d.with(meal, r) else d })
 
     /** 한 요일 설정을 다른 요일들에 그대로 복사 */
-    fun copyDay(from: Int, to: Collection<Int>): CoupleSettings =
+    fun copyDay(from: Int, to: Iterable<Int>): CoupleSettings =
         copy(days = days.mapIndexed { i, d -> if (i in to) days[from] else d })
 
     val unlimitedDelivery get() = deliveryLimit <= 0
