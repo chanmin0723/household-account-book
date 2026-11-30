@@ -153,7 +153,7 @@ class LockService : Service() {
                 NabiTheme {
                     LockScreen(
                         info = c, day = day, meal = meal,
-                        emergencyLeft = 1 - CoupleLocal.emergencyUsed(this@LockService, day),
+                        emergencyLeft = c.settings.emergencyPerDay - CoupleLocal.emergencyUsed(this@LockService, day),
                         onSubmit = { amount, memo, payer, delivery ->
                             CoupleRepo.addEntry(c, day, amount, "식사", memo, meal, delivery, payer)
                         },
@@ -196,7 +196,7 @@ class LockService : Service() {
     /** 긴급 해제: 하루 1번, 짝꿍 쪽 기록에 남김 */
     private fun emergencyRelease() {
         val c = info ?: return
-        if (CoupleLocal.emergencyUsed(this, day) >= 1) return
+        if (CoupleLocal.emergencyUsed(this, day) >= c.settings.emergencyPerDay) return
         CoupleLocal.useEmergency(this, day, meal)
         CoupleRepo.logEmergency(c, day, meal)
         finish(false)

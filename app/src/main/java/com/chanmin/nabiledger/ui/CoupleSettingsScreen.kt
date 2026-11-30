@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -85,9 +87,18 @@ fun CoupleSettingsScreen(padding: PaddingValues, info: CoupleInfo, onBack: () ->
         Build.VERSION.SDK_INT < 31 || ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
     }
 
-    fun pickTime(rule: MealRule, apply: (MealRule) -> Unit) {
-        TimePickerDialog(ctx, { _, h, m -> apply(rule.copy(deadlineMin = h * 60 + m)) },
-            rule.deadlineMin / 60, rule.deadlineMin % 60, false).show()
+    var dow by remember { mutableIntStateOf(com.chanmin.nabiledger.couple.CoupleSchedule.dowIndex(java.time.LocalDate.now().toEpochDay())) }
+
+    /** 시간 고르기. 시작이 마감보다 늦어지지 않게 맞춰 줌 */
+    fun pickTime(rule: MealRule, deadline: Boolean, apply: (MealRule) -> Unit) {
+        val cur = if (deadline) rule.deadlineMin else rule.openMin
+        TimePickerDialog(ctx, { _, h, m ->
+            val v = h * 60 + m
+            apply(
+                if (deadline) rule.copy(deadlineMin = v, openMin = if (rule.openMin >= v) (v - 60).coerceAtLeast(0) else rule.openMin)
+                else rule.copy(openMin = if (v >= rule.deadlineMin) (rule.deadlineMin - 1).coerceAtLeast(0) else v)
+            )
+        }, cur / 60, cur % 60, false).show()
     }
 
     LazyColumn(
@@ -134,21 +145,58 @@ fun CoupleSettingsScreen(padding: PaddingValues, info: CoupleInfo, onBack: () ->
         }
         item {
             WhiteCard {
-                Text("식사 기록 마감 & 잠금", fontWeight = FontWeight.Bold, color = Nabi.Brown)
-                Text("마감까지 안 적으면 둘 다 같은 시간에 잠겨요 · 시간을 누르면 바꿀 수 있어요", fontSize = 11.sp, color = Nabi.BrownSoft)
+                Text("요일별 끼니 잠금", fontWeight = FontWeight.Bold, color = Nabi.Brown)
+                Text("요일을 고르고, 끼니마다 잠금을 켜고 시간을 정해요 · 둘 다 같은 시간에 잠겨요", fontSize = 11.sp, color = Nabi.BrownSoft)
                 Spacer(Modifier.height(10.dp))
-                Text("평일 · 월~금", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nabi.Brown)
-                RuleRow("점심", s.weekdayLunch, { set { st -> st.copy(weekdayLunch = it) } }) { pickTime(s.weekdayLunch) { r -> set { it.copy(weekdayLunch = r) } } }
-                RuleRow("저녁", s.weekdayDinner, { set { st -> st.copy(weekdayDinner = it) } }) { pickTime(s.weekdayDinner) { r -> set { it.copy(weekdayDinner = r) } } }
-                Spacer(Modifier.height(10.dp))
-                Text("주말 · 토·일", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nabi.OrangeDeep)
-                RuleRow("점심", s.weekendLunch, { set { st -> st.copy(weekendLunch = it) } }) { pickTime(s.weekendLunch) { r -> set { it.copy(weekendLunch = r) } } }
-                RuleRow("저녁", s.weekendDinner, { set { st -> st.copy(weekendDinner = it) } }) { pickTime(s.weekendDinner) { r -> set { it.copy(weekendDinner = r) } } }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    com.chanmin.nabiledger.couple.DOW_LABELS.forEachIndexed { i, d ->
+                        val sel = i == dow
+                        val day = s.days[i]
+                        val marks = com.chanmin.nabiledger.couple.Meal.entries.filter { day.of(it).enabled }
+                            .joinToString("") { it.label.take(1) }.ifEmpty { "-" }
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                .background(if (sel) Nabi.Orange.copy(alpha = 0.3f) else if (i >= 5) Nabi.Peach else Color(0xFFFFFBF5))
+                                .border(if (sel) 2.dp else 0.dp, if (sel) Nabi.OrangeDeep else Color.Transparent, RoundedCornerShape(12.dp))
+                                .clickable { dow = i }.padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(d, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                                color = if (i == 6) Nabi.Red else if (i == 5) Nabi.OrangeDeep else Nabi.Brown)
+                            Text(marks, fontSize = 10.sp, color = Nabi.OrangeDeep, maxLines = 1)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("${com.chanmin.nabiledger.couple.DOW_LABELS[dow]}요일", fontWeight = FontWeight.Bold, color = Nabi.Brown)
+                com.chanmin.nabiledger.couple.Meal.entries.forEach { meal ->
+                    val rule = s.days[dow].of(meal)
+                    MealRuleRow(
+                        name = meal.label, rule = rule,
+                        onToggle = { on -> set { it.withRule(dow, meal, rule.copy(enabled = on)) } },
+                        onOpen = { pickTime(rule, false) { r -> set { it.withRule(dow, meal, r) } } },
+                        onDeadline = { pickTime(rule, true) { r -> set { it.withRule(dow, meal, r) } } },
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("이 요일 설정을 복사하기", fontSize = 12.sp, color = Nabi.BrownSoft)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = false, onClick = { set { it.copyDay(dow, 0..4) } }, label = { Text("평일 전체", fontSize = 12.sp) }, colors = nabiChipColors())
+                    FilterChip(selected = false, onClick = { set { it.copyDay(dow, 5..6) } }, label = { Text("주말", fontSize = 12.sp) }, colors = nabiChipColors())
+                    FilterChip(selected = false, onClick = { set { it.copyDay(dow, 0..6) } }, label = { Text("모든 요일", fontSize = 12.sp) }, colors = nabiChipColors())
+                }
                 Spacer(Modifier.height(10.dp))
                 Text("미리 알림 (둘 다에게)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nabi.Brown)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = s.remind30, onClick = { set { it.copy(remind30 = !it.remind30) } }, label = { Text("30분 전") }, colors = nabiChipColors())
-                    FilterChip(selected = s.remind10, onClick = { set { it.copy(remind10 = !it.remind10) } }, label = { Text("10분 전") }, colors = nabiChipColors())
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CoupleSettings.REMINDER_CHOICES.forEach { min ->
+                        val on = min in s.reminders
+                        FilterChip(
+                            selected = on,
+                            onClick = { set { st -> st.copy(reminders = (if (on) st.reminders - min else st.reminders + min).distinct().sortedDescending()) } },
+                            label = { Text(if (min >= 60) "${min / 60}시간 전" else "${min}분 전", fontSize = 12.sp) },
+                            colors = nabiChipColors(),
+                        )
+                    }
                 }
             }
         }
@@ -158,7 +206,12 @@ fun CoupleSettingsScreen(padding: PaddingValues, info: CoupleInfo, onBack: () ->
                 ToggleRow("한 명만 적어도 둘 다 풀기", "끄면 각자 자기 폰에서 적어야 풀려요", s.unlockEither) {
                     set { st -> st.copy(unlockEither = it) }
                 }
-                Text("긴급 전화는 잠겨 있어도 항상 걸 수 있어요 · 긴급 해제는 하루 1번", fontSize = 11.sp, color = Nabi.BrownSoft)
+                StepperRow(
+                    title = "하루 긴급 해제",
+                    desc = "쓰면 짝꿍에게 기록이 남아요 · 긴급 전화는 항상 가능",
+                    value = s.emergencyPerDay, range = 0..5,
+                    label = { if (it == 0) "없음" else "${it}회" },
+                ) { v -> set { it.copy(emergencyPerDay = v) } }
             }
         }
         item {
@@ -171,14 +224,12 @@ fun CoupleSettingsScreen(padding: PaddingValues, info: CoupleInfo, onBack: () ->
                     }
                     Text(Fmt.won(s.budget), fontWeight = FontWeight.Bold, color = Nabi.Brown)
                 }
-                Text("배달은 일주일에", fontWeight = FontWeight.SemiBold, color = Nabi.Ink)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1, 2, 3).forEach { n ->
-                        FilterChip(selected = s.deliveryLimit == n, onClick = { set { it.copy(deliveryLimit = n) } },
-                            label = { Text("${n}회") }, colors = nabiChipColors())
-                    }
-                }
-                Text("넘기면 둘 다에게 경고 알림이 가요", fontSize = 11.sp, color = Nabi.BrownSoft)
+                StepperRow(
+                    title = "배달은 일주일에",
+                    desc = "넘기면 둘 다에게 경고 알림이 가요",
+                    value = s.deliveryLimit, range = 0..14,
+                    label = { if (it == 0) "제한 없음" else "${it}회" },
+                ) { v -> set { it.copy(deliveryLimit = v) } }
             }
         }
         item {
@@ -241,20 +292,45 @@ fun CoupleSettingsScreen(padding: PaddingValues, info: CoupleInfo, onBack: () ->
 }
 
 @Composable
-private fun RuleRow(name: String, rule: MealRule, onChange: (MealRule) -> Unit, onTime: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun MealRuleRow(name: String, rule: MealRule, onToggle: (Boolean) -> Unit, onOpen: () -> Unit, onDeadline: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(name, fontWeight = FontWeight.SemiBold, color = if (rule.enabled) Nabi.Ink else Nabi.BrownSoft)
-            Text(if (rule.enabled) "${hm(rule.openMin)}부터 적을 수 있어요" else "잠금 없음 · 적는 건 자유", fontSize = 11.sp, color = Nabi.BrownSoft)
+            if (rule.enabled) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TimeChip("시작 ${hm(rule.openMin)}", onOpen)
+                    Text(" → ", fontSize = 11.sp, color = Nabi.BrownSoft)
+                    TimeChip("잠금 ${hm(rule.deadlineMin)}", onDeadline, strong = true)
+                }
+            } else {
+                Text("잠금 없음 · 적는 건 자유", fontSize = 11.sp, color = Nabi.BrownSoft)
+            }
         }
-        Text(
-            hm(rule.deadlineMin), fontWeight = FontWeight.Bold, fontSize = 15.sp,
-            color = if (rule.enabled) Nabi.OrangeDeep else Nabi.BrownSoft.copy(alpha = 0.5f),
-            modifier = Modifier.clip(RoundedCornerShape(50)).clickable(enabled = rule.enabled, onClick = onTime)
-                .padding(horizontal = 10.dp, vertical = 4.dp)
-        )
-        Spacer(Modifier.width(6.dp))
-        Switch(checked = rule.enabled, onCheckedChange = { onChange(rule.copy(enabled = it)) }, colors = nabiSwitchColors())
+        Switch(checked = rule.enabled, onCheckedChange = onToggle, colors = nabiSwitchColors())
+    }
+}
+
+@Composable
+private fun TimeChip(text: String, onClick: () -> Unit, strong: Boolean = false) {
+    Text(
+        text, fontSize = 12.sp, fontWeight = if (strong) FontWeight.Bold else FontWeight.Medium,
+        color = if (strong) Nabi.OrangeDeep else Nabi.Brown,
+        modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(50))
+            .background(if (strong) Nabi.Peach else Color(0xFFFFFBF5)).clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 3.dp)
+    )
+}
+
+@Composable
+private fun StepperRow(title: String, desc: String, value: Int, range: IntRange, label: (Int) -> String, onChange: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, color = Nabi.Ink)
+            Text(desc, fontSize = 11.sp, color = Nabi.BrownSoft)
+        }
+        TextButton(onClick = { onChange((value - 1).coerceIn(range)) }, enabled = value > range.first) { Text("−", fontSize = 18.sp) }
+        Text(label(value), fontWeight = FontWeight.Bold, color = Nabi.Brown, modifier = Modifier.width(64.dp), textAlign = TextAlign.Center)
+        TextButton(onClick = { onChange((value + 1).coerceIn(range)) }, enabled = value < range.last) { Text("+", fontSize = 18.sp) }
     }
 }
 

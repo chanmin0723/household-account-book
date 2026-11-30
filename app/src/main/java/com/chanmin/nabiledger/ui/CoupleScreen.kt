@@ -219,7 +219,7 @@ private fun CoupleHome(padding: PaddingValues, info: CoupleInfo) {
     val deliveries = CoupleStats.deliveriesThisWeek(entries, today)
 
     val save: (Long, Long, String, String, Meal?, Boolean, String) -> Unit = { day, amount, cat, memo, meal, delivery, payer ->
-        val over = delivery && deliveries.size >= s.deliveryLimit
+        val over = delivery && !s.unlimitedDelivery && deliveries.size >= s.deliveryLimit
         CoupleRepo.addEntry(info, day, amount, cat, memo, meal, delivery, payer)
         if (over) {
             Notifier.post(
@@ -348,15 +348,15 @@ private fun TodayMealsCard(
     info: CoupleInfo, today: Long, now: Long, zone: ZoneId,
     statuses: Map<Meal, MealStatus>, entries: List<CoupleEntry>, onAdd: (Meal) -> Unit,
 ) {
-    val weekend = CoupleSchedule.isWeekend(today)
+    val dowLabel = com.chanmin.nabiledger.couple.DOW_LABELS[CoupleSchedule.dowIndex(today)]
     WhiteCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("오늘의 식사", fontWeight = FontWeight.Bold, color = Nabi.Brown, modifier = Modifier.weight(1f))
-            Text(Fmt.dayLabel(today) + if (weekend) " · 주말" else " · 평일", fontSize = 12.sp, color = Nabi.BrownSoft)
+            Text(Fmt.dayLabel(today), fontSize = 12.sp, color = Nabi.BrownSoft)
         }
         Meal.entries.forEach { m ->
             val st = statuses[m] ?: MealStatus.NO_LOCK
-            val rule = info.settings.rule(weekend, m)
+            val rule = info.settings.rule(today, m)
             val recs = entries.filter { it.day == today && it.meal == m.key }
             val bad = st == MealStatus.WARN || st == MealStatus.LOCKED
             Spacer(Modifier.height(8.dp))
@@ -413,14 +413,15 @@ private fun TodayMealsCard(
                     Text(d, fontSize = 11.sp, fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal,
                         color = if (i == 6) Nabi.Red else if (i == 5) Nabi.OrangeDeep else Nabi.Brown)
                     Text(
-                        (if (Meal.LUNCH in ms) "점" else "") + (if (Meal.DINNER in ms) "저" else "").ifEmpty { "-" },
+                        ((if (Meal.BREAKFAST in ms) "아" else "") + (if (Meal.LUNCH in ms) "점" else "") +
+                            (if (Meal.DINNER in ms) "저" else "")).ifEmpty { "-" },
                         fontSize = 10.sp, color = Nabi.OrangeDeep, fontWeight = FontWeight.Bold
                     )
                 }
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text("점 = 점심, 저 = 저녁 잠금 · 둘 다 같은 시간에 잠겨요", fontSize = 11.sp, color = Nabi.BrownSoft)
+        Text("아·점·저 = 그날 잠기는 끼니 · 설정에서 요일별로 바꿀 수 있어요", fontSize = 11.sp, color = Nabi.BrownSoft)
     }
 }
 
@@ -473,13 +474,14 @@ private fun BudgetCard(info: CoupleInfo, entries: List<CoupleEntry>, today: Long
 
 @Composable
 private fun DeliveryCard(info: CoupleInfo, deliveries: List<CoupleEntry>) {
-    val limit = info.settings.deliveryLimit
-    val over = deliveries.size > limit
+    val unlimited = info.settings.unlimitedDelivery
+    val limit = if (unlimited) deliveries.size else info.settings.deliveryLimit
+    val over = !unlimited && deliveries.size > limit
     WhiteCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("🛵 이번 주 배달", fontWeight = FontWeight.Bold, color = Nabi.Brown, modifier = Modifier.weight(1f))
             Text("${deliveries.size}", fontSize = 18.sp, fontWeight = FontWeight.Black, color = if (over) Nabi.Red else Color(0xFFC8607A))
-            Text(" / ${limit}회", fontSize = 12.sp, color = Nabi.BrownSoft)
+            Text(if (unlimited) "회 · 제한 없음" else " / ${limit}회", fontSize = 12.sp, color = Nabi.BrownSoft)
         }
         Spacer(Modifier.height(10.dp))
         val days = listOf("월", "화", "수", "목", "금", "토", "일")
@@ -508,7 +510,11 @@ private fun DeliveryCard(info: CoupleInfo, deliveries: List<CoupleEntry>) {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            if (over) "약속한 주 ${limit}회를 넘었다냥 😾" else "주 ${limit}회를 넘으면 나비가 경고해요",
+            when {
+                unlimited -> "배달 횟수 제한 없음 · 설정에서 바꿀 수 있어요"
+                over -> "약속한 주 ${limit}회를 넘었다냥 😾"
+                else -> "주 ${limit}회를 넘으면 나비가 경고해요"
+            },
             fontSize = 11.sp, color = if (over) Nabi.Red else Nabi.BrownSoft
         )
     }

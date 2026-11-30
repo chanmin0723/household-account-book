@@ -71,8 +71,8 @@ fun LockScreen(
     var delivery by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     val amount = amountText.toLongOrNull() ?: 0L
-    val weekend = CoupleSchedule.isWeekend(day)
-    val rule = info.settings.rule(weekend, meal)
+    val rule = info.settings.rule(day, meal)
+    val dowLabel = com.chanmin.nabiledger.couple.DOW_LABELS[CoupleSchedule.dowIndex(day)]
     val deliveries = CoupleStats.deliveriesThisWeek(CoupleRepo.entries.value, day).size
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = Nabi.OrangeDeep, unfocusedBorderColor = Color(0xFFE3CDB4),
@@ -100,7 +100,7 @@ fun LockScreen(
             Text("${meal.label} 뭐 먹었냥?", fontSize = 25.sp, fontWeight = FontWeight.Black, color = Color.White)
             Spacer(Modifier.height(6.dp))
             Text(
-                (if (weekend) "주말" else "평일") + " ${meal.label} 잠금 · ${hm(rule.deadlineMin)}",
+                "${dowLabel}요일 ${meal.label} 잠금 · ${hm(rule.deadlineMin)}",
                 fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFC98F),
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x2EFFC98F)).padding(horizontal = 10.dp, vertical = 3.dp)
             )
@@ -118,7 +118,7 @@ fun LockScreen(
             ) {
                 OutlinedTextField(
                     value = memo, onValueChange = { memo = it.take(30) },
-                    label = { Text("메뉴") }, singleLine = true, colors = fieldColors,
+                    label = { Text("메뉴 (선택)") }, singleLine = true, colors = fieldColors,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -138,13 +138,17 @@ fun LockScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("🛵 배달이었어요", fontWeight = FontWeight.Bold, color = Color(0xFFA84E66), fontSize = 14.sp)
-                        Text("이번 주 ${deliveries}/${info.settings.deliveryLimit}회 썼어요", fontSize = 11.sp, color = Nabi.BrownSoft)
+                        Text(
+                            if (info.settings.unlimitedDelivery) "이번 주 ${deliveries}회 썼어요"
+                            else "이번 주 ${deliveries}/${info.settings.deliveryLimit}회 썼어요",
+                            fontSize = 11.sp, color = Nabi.BrownSoft
+                        )
                     }
                     Switch(checked = delivery, onCheckedChange = { delivery = it }, colors = nabiSwitchColors())
                 }
                 Button(
                     onClick = { sending = true; onSubmit(amount, memo, payer, delivery) },
-                    enabled = !sending && (amount > 0 || memo.isNotBlank()),
+                    enabled = !sending && amount > 0,
                     colors = ButtonDefaults.buttonColors(containerColor = Nabi.OrangeDeep),
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                 ) { Text(if (sending) "기록 중…" else "기록하고 잠금 풀기", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
@@ -193,7 +197,16 @@ fun LockScreen(
                     ),
                     modifier = Modifier.weight(1f).height(48.dp)
                         .border(0.dp, Color.Transparent, RoundedCornerShape(50)),
-                ) { Text(if (emergencyLeft > 0) "긴급 해제 (오늘 1회)" else "긴급 해제 다 씀", fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                ) {
+                    Text(
+                        when {
+                            info.settings.emergencyPerDay <= 0 -> "긴급 해제 꺼짐"
+                            emergencyLeft > 0 -> "긴급 해제 (남은 ${emergencyLeft}회)"
+                            else -> "긴급 해제 다 씀"
+                        },
+                        fontWeight = FontWeight.Bold, fontSize = 13.sp
+                    )
+                }
             }
             Text(
                 "긴급 해제를 쓰면 ${info.partnerName}에게 기록이 남아요",

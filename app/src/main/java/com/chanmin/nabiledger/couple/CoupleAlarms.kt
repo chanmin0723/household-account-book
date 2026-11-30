@@ -24,6 +24,7 @@ object CoupleAlarms {
         val i = Intent(ctx, CoupleAlarmReceiver::class.java).setAction(ACTION)
         if (ev != null) {
             i.putExtra("type", ev.type.name).putExtra("meal", ev.meal.key).putExtra("day", ev.day)
+                .putExtra("remind", ev.remindMin)
         }
         return PendingIntent.getBroadcast(ctx, REQ, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
@@ -79,12 +80,13 @@ class CoupleAlarmReceiver : BroadcastReceiver() {
                     else -> {
                         val recorded = withTimeoutOrNull(8_000) { CoupleRepo.isMealRecordedRemote(info, day, meal) }
                         if (recorded != true) {
-                            val left = if (type == EventType.REMIND30) "30분" else "10분"
+                            val min = intent.getIntExtra("remind", 30)
+                            val left = if (min >= 60 && min % 60 == 0) "${min / 60}시간" else "${min}분"
                             Notifier.createChannels(ctx)
                             Notifier.post(
                                 ctx, Notifier.CH_COUPLE, Notifier.ID_COUPLE_REMIND,
                                 "😾 ${meal.label} 마감 ${left} 전이다냥!",
-                                "${meal.label} 뭐 먹었는지 안 적으면 ${hm(info.settings.rule(CoupleSchedule.isWeekend(day), meal).deadlineMin)}에 둘 다 폰이 잠겨요"
+                                "${meal.label} 뭐 먹었는지 안 적으면 ${hm(info.settings.rule(day, meal).deadlineMin)}에 둘 다 폰이 잠겨요"
                             )
                         }
                     }

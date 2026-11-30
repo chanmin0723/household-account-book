@@ -209,7 +209,7 @@ fun CoupleEntryDialog(
                 }
                 OutlinedTextField(
                     value = memo, onValueChange = { memo = it.take(30) },
-                    label = { Text(if (meal != null) "뭐 먹었어?" else "어디에 썼어?") },
+                    label = { Text(if (meal != null) "뭐 먹었어? (선택)" else "어디에 썼어? (선택)") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -228,9 +228,11 @@ fun CoupleEntryDialog(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("🛵 배달이었어요", fontWeight = FontWeight.Bold, color = Color(0xFFA84E66), fontSize = 14.sp)
+                        val unlimited = info.settings.unlimitedDelivery
                         Text(
-                            "이번 주 ${usedDelivery}/${limit}회" + if (!delivery && usedDelivery >= limit) " · 넘으면 둘 다에게 경고!" else "",
-                            fontSize = 11.sp, color = if (usedDelivery >= limit) Nabi.Red else Nabi.BrownSoft
+                            if (unlimited) "이번 주 ${usedDelivery}회 · 제한 없음"
+                            else "이번 주 ${usedDelivery}/${limit}회" + if (!delivery && usedDelivery >= limit) " · 넘으면 둘 다에게 경고!" else "",
+                            fontSize = 11.sp, color = if (!unlimited && usedDelivery >= limit) Nabi.Red else Nabi.BrownSoft
                         )
                     }
                     Switch(checked = delivery, onCheckedChange = { delivery = it }, colors = nabiSwitchColors())
@@ -243,7 +245,7 @@ fun CoupleEntryDialog(
         confirmButton = {
             TextButton(
                 onClick = { onSave(day, amount, if (meal != null) "식사" else category, memo, meal, delivery, payer) },
-                enabled = amount > 0 || (meal != null && memo.isNotBlank()),
+                enabled = amount > 0 || meal != null,
             ) { Text(if (editing != null) "고칠래냥" else "같이 적을래냥", fontWeight = FontWeight.Bold) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },

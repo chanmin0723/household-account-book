@@ -29,7 +29,8 @@ class CoupleLogicTest {
 
     @Test fun nextEventOnWeekdayEvening() {
         val e = CoupleSchedule.nextEvent(t(2026, 12, 17, 20, 0), zone, s)!!
-        assertEquals(EventType.REMIND30, e.type)
+        assertEquals(EventType.REMIND, e.type)
+        assertEquals(30, e.remindMin)
         assertEquals(Meal.DINNER, e.meal)
         assertEquals(t(2026, 12, 17, 20, 30), e.atMillis)
         val lock = CoupleSchedule.nextEvent(t(2026, 12, 17, 20, 55), zone, s)!!
@@ -62,17 +63,16 @@ class CoupleLogicTest {
     }
 
     @Test fun disabledRulesProduceNoEvents() {
-        val off = s.copy(
-            weekdayDinner = s.weekdayDinner.copy(enabled = false),
-            weekendLunch = s.weekendLunch.copy(enabled = false),
-            weekendDinner = s.weekendDinner.copy(enabled = false),
-        )
+        val none = MealRule(false, 21 * 60, 17 * 60)
+        val off = s.copy(days = List(7) { DayRules(none, none, none) })
         assertNull(CoupleSchedule.nextEvent(t(2026, 12, 17, 12, 0), zone, off))
     }
 
     @Test fun settingsRoundTrip() {
-        val custom = s.copy(budget = 450_000, deliveryLimit = 3, weekdayDinner = MealRule(true, 20 * 60 + 30, 17 * 60))
+        val custom = s.copy(budget = 450_000, deliveryLimit = 0, reminders = listOf(60, 5), emergencyPerDay = 3)
+            .withRule(2, Meal.BREAKFAST, MealRule(true, 9 * 60, 7 * 60))
         assertEquals(custom, CoupleSettings.from(custom.toMap()))
+        assertTrue(custom.unlimitedDelivery)
     }
 
     private var n = 0
@@ -100,5 +100,52 @@ class CoupleLogicTest {
         val b = CoupleStats.buckets(list, CoupleStats.monthRange(YearMonth.of(2026, 12))).toMap()
         assertEquals(51_000L, b["배달"])
         assertEquals(68_500L, b["데이트·기타"])
+    }
+
+    // ---------- 요일별 설정 ----------
+
+    @Test fun perDayRulesAndBreakfast() {
+        // 수요일(12/16)만 아침 8:30 잠금
+        val c = s.withRule(2, Meal.BREAKFAST, MealRule(true, 8 * 60 + 30, 6 * 60))
+        assertEquals(listOf(Meal.BREAKFAST, Meal.DINNER), CoupleSchedule.lockMeals(day(2026, 12, 16), c).map { it.first })
+        assertEquals(listOf(Meal.DINNER), CoupleSchedule.lockMeals(day(2026, 12, 17), c).map { it.first })
+        // 8:00(30분 전)·8:20(10분 전) 알림은 지났으니 다음은 8:30 잠금
+        val e = CoupleSchedule.nextEvent(t(2026, 12, 16, 8, 25), zone, c)!!
+        assertEquals(Meal.BREAKFAST, e.meal)
+        assertEquals(EventType.LOCK, e.type)
+        assertEquals(t(2026, 12, 16, 8, 30), e.atMillis)
+    }
+
+    @Test fun copyDayToWeekdays() {
+        val c = s.withRule(0, Meal.LUNCH, MealRule(true, 13 * 60, 11 * 60)).copyDay(0, 0..4)
+        for (i in 0..4) assertTrue(c.days[i].lunch.enabled)
+        assertFalse(c.days[5].lunch.deadlineMin == 13 * 60)
+    }
+
+    @Test fun customReminders() {
+        val c = s.copy(reminders = listOf(60))
+        val e = CoupleSchedule.nextEvent(t(2026, 12, 17, 19, 0), zone, c)!!
+        assertEquals(t(2026, 12, 17, 20, 0), e.atMillis)
+        assertEquals(60, e.remindMin)
+    }
+
+    @Test fun migratesOldWeekdayWeekendSettings() {
+        val old = mapOf(
+            "budget" to 500_000L,
+            "deliveryLimit" to 3L,
+            "weekdayLunch" to mapOf("enabled" to true, "deadline" to 13L * 60, "open" to 11L * 60),
+            "weekdayDinner" to mapOf("enabled" to true, "deadline" to 20L * 60, "open" to 17L * 60),
+            "weekendLunch" to mapOf("enabled" to false, "deadline" to 14L * 60, "open" to 11L * 60),
+            "weekendDinner" to mapOf("enabled" to true, "deadline" to 22L * 60, "open" to 17L * 60),
+            "remind30" to true, "remind10" to false,
+        )
+        val m = CoupleSettings.from(old)
+        assertEquals(500_000L, m.budget)
+        assertTrue(m.days[0].lunch.enabled)
+        assertEquals(20 * 60, m.days[4].dinner.deadlineMin)
+        assertFalse(m.days[6].lunch.enabled)
+        assertEquals(22 * 60, m.days[5].dinner.deadlineMin)
+        assertFalse(m.days[3].breakfast.enabled)
+        assertEquals(listOf(30), m.reminders)
     }
 }
