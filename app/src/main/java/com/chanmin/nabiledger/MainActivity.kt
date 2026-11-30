@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -73,6 +74,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         LedgerRepository.init(this)
         Cloud.init(this)
+        com.chanmin.nabiledger.couple.CoupleRepo.init(this)
         enableEdgeToEdge()
         setContent {
             NabiTheme { NabiRoot(resumeTick.intValue) }
@@ -91,6 +93,8 @@ class MainActivity : ComponentActivity() {
         ReminderScheduler.schedule(this)
         LiveStatus.update(this)
         com.chanmin.nabiledger.capture.Capture.ensureConnected(this)
+        com.chanmin.nabiledger.couple.CoupleAlarms.scheduleNext(this)
+        com.chanmin.nabiledger.couple.CoupleAlarms.checkNow(this)
     }
 }
 
@@ -113,6 +117,7 @@ private fun NabiRoot(resumeTick: Int) {
             permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         Cloud.syncAll(LedgerRepository.entries.value)
+        com.chanmin.nabiledger.couple.CoupleRepo.start()
         com.chanmin.nabiledger.update.Updater.checkOnOpen(ctx)
     }
 
@@ -127,7 +132,7 @@ private fun NabiRoot(resumeTick: Int) {
         }
     }
 
-    val titles = listOf("오늘", "달력", "친구", "설정")
+    val titles = listOf("오늘", "달력", "커플", "친구", "설정")
     Scaffold(
         containerColor = Nabi.Cream,
         topBar = {
@@ -141,7 +146,7 @@ private fun NabiRoot(resumeTick: Int) {
         },
         bottomBar = {
             NavigationBar(containerColor = Nabi.Peach) {
-                listOf(Icons.Filled.Home, Icons.Filled.DateRange, Icons.Filled.Face, Icons.Filled.Settings)
+                listOf(Icons.Filled.Home, Icons.Filled.DateRange, Icons.Filled.Favorite, Icons.Filled.Face, Icons.Filled.Settings)
                     .forEachIndexed { i, icon ->
                         NavigationBarItem(
                             selected = tab == i,
@@ -185,7 +190,8 @@ private fun NabiRoot(resumeTick: Int) {
                 onToggleHidden = toggleHidden,
                 onEdit = { editing = it },
             )
-            2 -> FriendsScreen(padding)
+            2 -> com.chanmin.nabiledger.ui.CoupleScreen(padding)
+            3 -> FriendsScreen(padding)
             else -> SettingsScreen(settings, resumeTick, padding)
         }
     }

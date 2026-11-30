@@ -32,6 +32,10 @@ class BootReceiver : BroadcastReceiver() {
         ReminderScheduler.schedule(context)
         LiveStatus.update(context)
         com.chanmin.nabiledger.capture.Capture.requestRebind(context)
+        com.chanmin.nabiledger.couple.CoupleAlarms.scheduleNext(context)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            com.chanmin.nabiledger.couple.CoupleAlarms.checkNow(context)
+        }
         if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             Notifier.createChannels(context)
             Notifier.post(

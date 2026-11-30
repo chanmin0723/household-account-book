@@ -61,7 +61,7 @@ object Cloud {
     private fun entriesOf(uid: String) = users().document(uid).collection("entries")
     private fun friendsOf(uid: String) = users().document(uid).collection("friends")
 
-    private suspend fun uid(): String {
+    suspend fun uid(): String {
         auth.currentUser?.let { return it.uid }
         val user = auth.signInAnonymously().await().user
             ?: throw IllegalStateException("로그인에 실패했다냥")

@@ -17,6 +17,36 @@ service cloud.firestore {
       allow update, delete: if signedIn() && resource.data.uid == me();
     }
 
+    // ---------- 커플 공동 가계부 ----------
+    // "이 사람과 연결하고 싶어요" 요청. 본인만 쓰고, 본인과 지목된 상대만 읽음
+    match /coupleRequests/{uid} {
+      allow read: if signedIn() && (me() == uid || resource.data.partner == me());
+      allow write: if signedIn() && me() == uid;
+    }
+
+    function coupleDoc(cid) { return get(/databases/$(database)/documents/couples/$(cid)); }
+    function requestOf(uid) { return get(/databases/$(database)/documents/coupleRequests/$(uid)); }
+
+    match /couples/{cid} {
+      allow read: if signedIn() && me() in resource.data.members;
+      // 만들기: 내가 멤버이고, 상대도 나를 지목한 요청을 먼저 보냈을 때만 (= 둘 다 서로의 코드를 입력)
+      allow create: if signedIn()
+        && request.resource.data.members.size() == 2
+        && ((request.resource.data.members[0] == me()
+              && requestOf(request.resource.data.members[1]).data.partner == me())
+          || (request.resource.data.members[1] == me()
+              && requestOf(request.resource.data.members[0]).data.partner == me()));
+      // 설정 바꾸기는 둘 다 가능, 멤버는 못 바꿈
+      allow update: if signedIn() && me() in resource.data.members
+        && request.resource.data.members == resource.data.members;
+      allow delete: if signedIn() && me() in resource.data.members;
+
+      // 공동 기록·끼니 기록·이벤트: 두 사람만
+      match /{sub=**} {
+        allow read, write: if signedIn() && me() in coupleDoc(cid).data.members;
+      }
+    }
+
     match /users/{uid} {
       allow get: if signedIn() && (me() == uid || friendOf(uid));
       allow list: if false;

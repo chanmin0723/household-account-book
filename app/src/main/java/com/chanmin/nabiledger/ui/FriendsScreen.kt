@@ -91,7 +91,7 @@ private fun CenterNote(padding: PaddingValues, text: String) {
 }
 
 @Composable
-private fun ProfileSetup(padding: PaddingValues) {
+internal fun ProfileSetup(padding: PaddingValues) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -126,6 +126,7 @@ private fun ProfileSetup(padding: PaddingValues) {
                     try {
                         Cloud.saveProfile(name)
                         Cloud.syncAll(LedgerRepository.entries.value)
+                        com.chanmin.nabiledger.couple.CoupleRepo.start()
                     } catch (e: Exception) {
                         error = e.message ?: "시작하지 못했다냥"
                     }

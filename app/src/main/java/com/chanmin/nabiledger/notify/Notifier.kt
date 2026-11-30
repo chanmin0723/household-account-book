@@ -27,6 +27,9 @@ object Notifier {
     const val CH_OVERSPEND = "overspend"
     const val CH_CAPTURE = "capture"
     const val CH_UPDATE = "app_update"
+    const val CH_COUPLE = "couple"
+    const val CH_LOCK = "couple_lock"
+    const val ID_COUPLE_REMIND = 2005
     const val ID_UPDATE = 2003
     const val ID_REMINDER = 2001
     const val ID_OVERSPEND = 2002
@@ -48,6 +51,14 @@ object Notifier {
                     description = "오늘/이번 달 지출을 알림창에 계속 보여줘요"
                     setShowBadge(false)
                 }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_COUPLE, "커플 식사 기록", NotificationManager.IMPORTANCE_HIGH)
+                .apply { description = "끼니 마감 알림, 잠금 해제, 배달 경고" }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_LOCK, "식사 잠금 중", NotificationManager.IMPORTANCE_LOW)
+                .apply { description = "잠금이 걸려 있는 동안 표시돼요"; setShowBadge(false) }
         )
         nm.createNotificationChannel(
             NotificationChannel(CH_UPDATE, "앱 업데이트", NotificationManager.IMPORTANCE_DEFAULT)

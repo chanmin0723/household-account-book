@@ -12,9 +12,11 @@ class NabiApplication : Application() {
         super.onCreate()
         LedgerRepository.init(this)
         Cloud.init(this)
+        com.chanmin.nabiledger.couple.CoupleRepo.init(this)
         Notifier.createChannels(this)
         ReminderScheduler.schedule(this)
         LiveStatus.start(this)
         com.chanmin.nabiledger.update.Updater.schedule(this)
+        com.chanmin.nabiledger.couple.CoupleAlarms.scheduleNext(this)
     }
 }
