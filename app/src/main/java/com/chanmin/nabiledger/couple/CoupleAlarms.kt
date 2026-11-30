@@ -56,6 +56,7 @@ object CoupleAlarms {
         val today = CoupleSchedule.dayOf(now, zone)
         val meal = CoupleSchedule.passedLocks(now, zone, info.settings)
             .firstOrNull { !CoupleLocal.released(ctx, today, it) } ?: return
+        if (LockService.activeKey == CoupleRepo.mealKey(today, meal)) return
         // 이미 기록됐는지는 서비스가 Firestore를 보고 판단 (기록돼 있으면 화면을 띄우지 않고 바로 끝남)
         LockService.start(ctx, today, meal)
     }

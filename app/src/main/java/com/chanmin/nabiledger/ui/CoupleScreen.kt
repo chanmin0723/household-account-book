@@ -216,6 +216,15 @@ private fun CoupleHome(padding: PaddingValues, info: CoupleInfo) {
         MealStatusCalc.status(now, zone, s, m, CoupleRepo.unlocked(meals[CoupleRepo.mealKey(today, m)], info))
     }
     val angry = MealStatusCalc.angry(statuses.values)
+    val anyLocked = statuses.values.any { it == MealStatus.LOCKED }
+    // 화면이 '잠겨 있어요'인데 잠금창이 없으면 띄운다 (마감을 이미 지난 시간으로 바꾼 경우 등)
+    LaunchedEffect(anyLocked, now) {
+        if (anyLocked && com.chanmin.nabiledger.couple.LockService.activeKey == null &&
+            android.provider.Settings.canDrawOverlays(ctx)
+        ) {
+            com.chanmin.nabiledger.couple.CoupleAlarms.checkNow(ctx)
+        }
+    }
     val deliveries = CoupleStats.deliveriesThisWeek(entries, today)
 
     val save: (Long, Long, String, String, Meal?, Boolean, String) -> Unit = { day, amount, cat, memo, meal, delivery, payer ->
@@ -239,6 +248,7 @@ private fun CoupleHome(padding: PaddingValues, info: CoupleInfo) {
         ) {
             item { CoupleHeader(info, angry) { showSettings = true } }
             item { CountdownCard(info, today, now, zone, statuses, angry) }
+            if (anyLocked) item { LockHelpCard(now) }
             item {
                 TodayMealsCard(info, today, now, zone, statuses, entries) { adding = it }
             }
@@ -673,6 +683,47 @@ private fun CoupleEntryRow(info: CoupleInfo, e: CoupleEntry, onClick: () -> Unit
                 )
             }
             Text("-" + Fmt.won(e.amount), fontWeight = FontWeight.Bold, color = Nabi.Brown)
+        }
+    }
+}
+
+/** 잠겨야 하는데 잠금창이 안 보일 때: 이유와 해결 버튼 */
+@Composable
+private fun LockHelpCard(now: Long) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val canOverlay = remember(now) { android.provider.Settings.canDrawOverlays(ctx) }
+    val status = remember(now) { com.chanmin.nabiledger.couple.CoupleLocal.lockStatus(ctx) }
+    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Nabi.Warn)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            if (!canOverlay) {
+                Text("⚠️ 잠금 화면을 띄울 권한이 없어요", fontWeight = FontWeight.Bold, color = Color(0xFFA35F22))
+                Text("'다른 앱 위에 표시'를 허용해야 폰이 잠겨요. 짝꿍 폰도 각자 허용해야 해요.", fontSize = 12.sp, color = Color(0xFF8C5A2E))
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        ctx.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:" + ctx.packageName)
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Nabi.OrangeDeep),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("권한 허용하러 가기") }
+            } else {
+                Text("잠금 화면이 안 보이면 눌러주세요", fontWeight = FontWeight.Bold, color = Color(0xFFA35F22))
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { com.chanmin.nabiledger.couple.CoupleAlarms.checkNow(ctx) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Nabi.OrangeDeep),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("지금 잠금 화면 띄우기") }
+            }
+            status?.let {
+                Spacer(Modifier.height(6.dp))
+                Text("최근 잠금 기록: $it", fontSize = 11.sp, color = Color(0xFF8C5A2E))
+            }
         }
     }
 }

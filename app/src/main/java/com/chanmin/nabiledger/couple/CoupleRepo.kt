@@ -123,6 +123,7 @@ object CoupleRepo {
                     _loaded.value = true
                     CoupleLocal.save(ctx, info)
                     CoupleAlarms.scheduleNext(ctx)
+                    CoupleAlarms.checkNow(ctx)
                     if (listeningId != info.id) attachData(info.id)
                 }
         }
@@ -212,7 +213,7 @@ object CoupleRepo {
     fun updateSettings(s: CoupleSettings) {
         val c = _couple.value ?: return
         _couple.value = c.copy(settings = s)
-        app?.let { CoupleLocal.save(it, c.copy(settings = s)); CoupleAlarms.scheduleNext(it) }
+        app?.let { CoupleLocal.save(it, c.copy(settings = s)); CoupleAlarms.scheduleNext(it); CoupleAlarms.checkNow(it) }
         db.collection("couples").document(c.id).update("settings", s.toMap())
     }
 
@@ -328,6 +329,14 @@ object CoupleLocal {
             .putBoolean("released_${day}_${meal.key}", true)
             .apply()
     }
+
+    /** 마지막 잠금 시도 결과 (커플 탭에 보여줌) */
+    fun setLockStatus(ctx: Context, text: String) {
+        val t = java.text.SimpleDateFormat("HH:mm", java.util.Locale.KOREA).format(java.util.Date())
+        prefs(ctx).edit().putString("lockStatus", "$t $text").apply()
+    }
+
+    fun lockStatus(ctx: Context): String? = prefs(ctx).getString("lockStatus", null)
 
     fun released(ctx: Context, day: Long, meal: Meal): Boolean =
         prefs(ctx).getBoolean("released_${day}_${meal.key}", false)

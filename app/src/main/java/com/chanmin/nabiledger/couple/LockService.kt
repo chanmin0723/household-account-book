@@ -48,6 +48,9 @@ class LockService : Service() {
         private const val NOTI_ID = 3201
         @Volatile var lockedNow = false
             private set
+        /** 지금 서비스가 맡고 있는 끼니 ("day_meal"), 없으면 null */
+        @Volatile var activeKey: String? = null
+            private set
 
         fun intent(ctx: Context, day: Long, meal: Meal) =
             Intent(ctx, LockService::class.java).putExtra("day", day).putExtra("meal", meal.key)
@@ -90,8 +93,11 @@ class LockService : Service() {
             finish(false)
             return START_NOT_STICKY
         }
-        if (view != null && day == d && meal == m) return START_STICKY
+        // 이미 이 끼니를 맡고 있으면(잠금 중이거나 긴급 전화로 잠깐 내린 상태) 그대로 둠
+        if (activeKey == CoupleRepo.mealKey(d, m) && (view != null || hiddenForCall || !decided)) return START_STICKY
         day = d; meal = m; info = c; decided = false
+        activeKey = CoupleRepo.mealKey(d, m)
+        CoupleLocal.setLockStatus(this, "${m.label} 잠금 시작 · 기록 여부 확인 중")
 
         reg?.remove()
         reg = FirebaseFirestore.getInstance().collection("couples").document(c.id)
@@ -136,6 +142,7 @@ class LockService : Service() {
         val c = info ?: return
         if (view != null || hiddenForCall) return
         if (!Settings.canDrawOverlays(this)) {
+            CoupleLocal.setLockStatus(this, "⚠️ '다른 앱 위에 표시' 권한이 없어서 잠그지 못했어요")
             Notifier.post(
                 this, Notifier.CH_COUPLE, Notifier.ID_COUPLE_REMIND,
                 "😾 ${meal.label} 기록 마감이 지났다냥!",
@@ -173,7 +180,15 @@ class LockService : Service() {
         runCatching {
             getSystemService(WindowManager::class.java).addView(v, params)
             view = v; owner = o; lockedNow = true
-        }.onFailure { o.destroy() }
+            CoupleLocal.setLockStatus(this, "🔒 ${meal.label} 잠금 화면을 띄웠어요")
+        }.onFailure { e ->
+            o.destroy()
+            CoupleLocal.setLockStatus(this, "⚠️ 잠금 화면을 못 띄웠어요: ${e.javaClass.simpleName} ${e.message.orEmpty().take(80)}")
+            Notifier.post(
+                this, Notifier.CH_COUPLE, Notifier.ID_COUPLE_REMIND,
+                "😾 잠금 화면을 못 띄웠다냥", "${meal.label}을 적어줘냥 (${e.javaClass.simpleName})"
+            )
+        }
     }
 
     private fun hide() {
@@ -203,6 +218,8 @@ class LockService : Service() {
     }
 
     private fun finish(showUnlocked: Boolean) {
+        activeKey = null
+        if (showUnlocked) CoupleLocal.setLockStatus(this, "😸 ${meal.label} 기록돼서 풀렸어요")
         handler.removeCallbacksAndMessages(null)
         reg?.remove(); reg = null
         hide()
@@ -214,6 +231,7 @@ class LockService : Service() {
     }
 
     override fun onDestroy() {
+        activeKey = null
         handler.removeCallbacksAndMessages(null)
         reg?.remove()
         hide()
