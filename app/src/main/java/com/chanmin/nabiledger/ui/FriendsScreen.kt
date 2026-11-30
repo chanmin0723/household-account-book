@@ -84,7 +84,7 @@ private fun CenterNote(padding: PaddingValues, text: String) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        NabiCat(com.chanmin.nabiledger.logic.Mood.CURIOUS, Modifier.size(140.dp))
+        NabiCat(com.chanmin.nabiledger.logic.Mood.CURIOUS, Modifier.size(width = 220.dp, height = 130.dp))
         Spacer(Modifier.height(12.dp))
         Text(text, textAlign = TextAlign.Center, color = Nabi.Brown)
     }
@@ -112,7 +112,7 @@ internal fun ProfileSetup(padding: PaddingValues, forCouple: Boolean = false) {
             Text("짝꿍이랑 하나의 가계부를 쓴다냥!", fontWeight = FontWeight.Bold, color = Nabi.Brown)
             Text("먼저 짝꿍에게 보일 이름을 정해줘", fontSize = 12.sp, color = Nabi.BrownSoft)
         } else {
-            NabiCat(com.chanmin.nabiledger.logic.Mood.HAPPY, Modifier.size(140.dp))
+            NabiCat(com.chanmin.nabiledger.logic.Mood.HAPPY, Modifier.size(width = 220.dp, height = 130.dp))
             Spacer(Modifier.height(12.dp))
             Text("친구랑 서로 쓴 걸 볼 수 있다냥!", fontWeight = FontWeight.Bold, color = Nabi.Brown)
             Text(
@@ -322,7 +322,7 @@ private fun FriendRow(fd: FriendData, today: Long, monthStart: Long, onClick: ()
         colors = CardDefaults.cardColors(containerColor = moodBg(verdict.mood)),
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            NabiCat(verdict.mood, Modifier.size(64.dp))
+            NabiCat(verdict.mood, Modifier.size(60.dp), friend = true, head = true)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(fd.friend.nickname, fontWeight = FontWeight.Bold, color = Nabi.Ink)
@@ -386,7 +386,7 @@ private fun FriendDetail(
                 colors = CardDefaults.cardColors(containerColor = moodBg(verdict.mood)),
             ) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    NabiCat(verdict.mood, Modifier.size(112.dp))
+                    NabiCat(verdict.mood, Modifier.size(width = 130.dp, height = 92.dp), friend = true)
                     SpeechBubble(verdict.message, Modifier.weight(1f))
                 }
             }

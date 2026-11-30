@@ -124,7 +124,7 @@ private fun CatHero(verdict: Verdict) {
             Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            NabiCat(verdict.mood, Modifier.size(128.dp))
+            NabiCat(verdict.mood, Modifier.size(width = 140.dp, height = 100.dp))
             SpeechBubble(verdict.message, Modifier.weight(1f).padding(end = 4.dp))
         }
     }
