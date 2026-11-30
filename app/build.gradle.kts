@@ -73,4 +73,5 @@ dependencies {
     implementation("androidx.savedstate:savedstate-ktx:1.2.1")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

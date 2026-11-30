@@ -50,12 +50,18 @@ object CoupleAlarms {
 
     /** 앱을 열 때·재부팅 후: 오늘 마감이 지났는데 아직 안 풀린 끼니가 있으면 잠금 */
     fun checkNow(ctx: Context) {
-        val info = CoupleLocal.load(ctx) ?: return
+        val info = CoupleRepo.couple.value ?: CoupleLocal.load(ctx) ?: run {
+            CoupleLocal.setLockStatus(ctx, "커플 정보가 아직 없어요")
+            return
+        }
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         val today = CoupleSchedule.dayOf(now, zone)
-        val meal = CoupleSchedule.passedLocks(now, zone, info.settings)
-            .firstOrNull { !CoupleLocal.released(ctx, today, it) } ?: return
+        val passed = CoupleSchedule.passedLocks(now, zone, info.settings)
+        val meal = passed.firstOrNull { !CoupleLocal.released(ctx, today, it) } ?: run {
+            if (passed.isNotEmpty()) CoupleLocal.setLockStatus(ctx, "오늘은 긴급 해제를 써서 잠그지 않아요")
+            return
+        }
         if (LockService.activeKey == CoupleRepo.mealKey(today, meal)) return
         // 이미 기록됐는지는 서비스가 Firestore를 보고 판단 (기록돼 있으면 화면을 띄우지 않고 바로 끝남)
         LockService.start(ctx, today, meal)

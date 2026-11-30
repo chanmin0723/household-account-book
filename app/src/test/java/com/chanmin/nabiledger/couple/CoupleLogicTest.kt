@@ -148,4 +148,13 @@ class CoupleLogicTest {
         assertFalse(m.days[3].breakfast.enabled)
         assertEquals(listOf(30), m.reminders)
     }
+
+    /** 기기 저장(JSON)으로 왕복해도 요일별 설정·알림 분이 그대로 (예전엔 기본값으로 돌아가는 버그) */
+    @Test fun localCacheJsonRoundTrip() {
+        val custom = s.withRule(1, Meal.DINNER, MealRule(true, 1 * 60 + 20, 0))
+            .copy(reminders = listOf(60, 5), deliveryLimit = 0, emergencyPerDay = 2, budget = 123_000)
+        val back = CoupleLocal.decodeSettings(CoupleLocal.encodeSettings(custom))
+        assertEquals(custom, back)
+        assertEquals(1 * 60 + 20, back.days[1].dinner.deadlineMin)
+    }
 }

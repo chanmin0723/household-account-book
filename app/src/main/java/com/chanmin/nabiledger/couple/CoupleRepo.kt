@@ -289,7 +289,7 @@ object CoupleLocal {
         prefs(ctx).edit()
             .putString("id", c.id).putString("me", c.me).putString("partner", c.partner)
             .putString("names", JSONObject(c.names as Map<*, *>).toString())
-            .putString("settings", JSONObject(c.settings.toMap()).toString())
+            .putString("settings", encodeSettings(c.settings))
             .putLong("since", c.since)
             .apply()
     }
@@ -303,7 +303,7 @@ object CoupleLocal {
             partner = p.getString("partner", null) ?: return null,
             names = runCatching { jsonToMap(JSONObject(p.getString("names", "{}")!!)).mapValues { it.value.toString() } }
                 .getOrDefault(emptyMap()),
-            settings = runCatching { CoupleSettings.from(jsonToMap(JSONObject(p.getString("settings", "{}")!!))) }
+            settings = runCatching { decodeSettings(p.getString("settings", "{}")!!) }
                 .getOrDefault(CoupleSettings()),
             since = p.getLong("since", 0L),
         )
@@ -311,14 +311,20 @@ object CoupleLocal {
 
     fun clear(ctx: Context) = prefs(ctx).edit().clear().apply()
 
+    fun encodeSettings(s: CoupleSettings): String = JSONObject(s.toMap()).toString()
+
+    fun decodeSettings(json: String): CoupleSettings = CoupleSettings.from(jsonToMap(JSONObject(json)))
+
+    /** JSON → Map/List (배열도 List로 바꿔야 요일별 설정·알림 분이 제대로 읽힘) */
     private fun jsonToMap(o: JSONObject): Map<String, Any?> =
-        o.keys().asSequence().associateWith { k ->
-            when (val v = o.get(k)) {
-                is JSONObject -> jsonToMap(v)
-                JSONObject.NULL -> null
-                else -> v
-            }
-        }
+        o.keys().asSequence().associateWith { k -> unwrap(o.get(k)) }
+
+    private fun unwrap(v: Any?): Any? = when (v) {
+        is JSONObject -> jsonToMap(v)
+        is org.json.JSONArray -> (0 until v.length()).map { unwrap(v.get(it)) }
+        JSONObject.NULL -> null
+        else -> v
+    }
 
     // ---- 긴급 해제 (하루 1회) ----
     fun emergencyUsed(ctx: Context, day: Long): Int = prefs(ctx).getInt("emg_$day", 0)
