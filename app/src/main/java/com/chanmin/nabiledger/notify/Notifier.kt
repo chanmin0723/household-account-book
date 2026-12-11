@@ -28,6 +28,7 @@ object Notifier {
     const val CH_CAPTURE = "capture"
     const val CH_UPDATE = "app_update"
     const val CH_COUPLE = "couple"
+    const val CH_CLUB = "club_question"
     const val CH_LOCK = "couple_lock"
     const val ID_COUPLE_REMIND = 2005
     const val ID_UPDATE = 2003
@@ -51,6 +52,10 @@ object Notifier {
                     description = "오늘/이번 달 지출을 알림창에 계속 보여줘요"
                     setShowBadge(false)
                 }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_CLUB, "모임 장부 질문", NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { description = "모임통장 입출금 중 분류를 모르는 것을 물어봐요" }
         )
         nm.createNotificationChannel(
             NotificationChannel(CH_COUPLE, "커플 식사 기록", NotificationManager.IMPORTANCE_HIGH)
@@ -179,5 +184,31 @@ object Notifier {
 
     fun cancelPending(ctx: Context, id: Long) {
         NotificationManagerCompat.from(ctx).cancel(Capture.notificationId(id))
+    }
+
+    /** 모임 장부: "이 입금은 뭐냥?" — 누르면 모임 탭의 그 장부로 */
+    @SuppressLint("MissingPermission")
+    fun postClubQuestion(ctx: Context, book: com.chanmin.nabiledger.club.ClubBook, t: com.chanmin.nabiledger.club.ClubTxn) {
+        if (!canPost(ctx)) return
+        createChannels(ctx)
+        val id = 40_000 + (t.id.hashCode() and 0xFFFF)
+        val open = PendingIntent.getActivity(
+            ctx, id,
+            Intent(ctx, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CLUB)
+                .putExtra(MainActivity.EXTRA_BOOK, book.id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val what = listOf(t.counterpart, t.memo).filter { it.isNotBlank() }.joinToString(" · ")
+        val n = NotificationCompat.Builder(ctx, CH_CLUB)
+            .setSmallIcon(R.drawable.ic_paw)
+            .setColor(0xFFD9813A.toInt())
+            .setContentTitle("🐾 이 ${if (t.income) "입금" else "출금"}은 뭐냥? (${book.name})")
+            .setContentText("$what ${com.chanmin.nabiledger.club.ClubReport.won(t.amount)}원 — ${t.suggestion}")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(ctx).notify(id, n)
     }
 }

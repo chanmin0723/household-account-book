@@ -10,6 +10,10 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.chanmin.nabiledger.club.ClubCapture
+import com.chanmin.nabiledger.club.ClubRouter
+import com.chanmin.nabiledger.club.ClubStore
+import com.chanmin.nabiledger.club.Mask
 import com.chanmin.nabiledger.cloud.Cloud
 import com.chanmin.nabiledger.data.LedgerRepository
 import com.chanmin.nabiledger.data.PendingCapture
@@ -100,6 +104,14 @@ object Capture {
     @Synchronized
     fun handle(ctx: Context, pkg: String, appLabel: String, title: String, pieces: List<String>, postedAt: Long) {
         LedgerRepository.init(ctx)
+        // 모임 장부 조건에 맞는 알림은 모임 장부로만 보내고 여기서 끝 (개인 가계부·서버에 절대 안 감)
+        ClubStore.init(ctx)
+        val whole = (listOf(title) + pieces).joinToString("\n")
+        ClubRouter.match(ClubStore.books.value, pkg, whole)?.let { book ->
+            val result = ClubCapture.handle(ctx, book, title, pieces, postedAt)
+            LedgerRepository.logCapture(Mask.account(whole), result, pkg, appLabel)
+            return
+        }
         val s = LedgerRepository.settings.value
         if (!s.captureEnabled) return
         val candidates = CaptureDedupe.piecesOf(pieces)
@@ -120,13 +132,13 @@ object Capture {
         val tag = "[$appLabel] "
         val parsed = PaymentParser.parse(raw)
         if (parsed == null) {
-            LedgerRepository.logCapture(raw, tag + "건너뜀: " + PaymentParser.whyNot(raw))
+            LedgerRepository.logCapture(raw, tag + "건너뜀: " + PaymentParser.whyNot(raw), pkg, appLabel)
             return
         }
         val seen = Seen(pkg, CaptureDedupe.normalize(raw), parsed.amount, parsed.isIncome, postedAt)
         CaptureDedupe.duplicateReason(recent(ctx), seen)?.let { why ->
             // 같은 알림 재게시는 조용히 넘기고, 다른 앱 중복만 기록
-            if (!why.startsWith("같은 알림")) LedgerRepository.logCapture(raw, tag + why)
+            if (!why.startsWith("같은 알림")) LedgerRepository.logCapture(raw, tag + why, pkg, appLabel)
             return
         }
         remember(ctx, seen)
@@ -138,14 +150,14 @@ object Capture {
         if (s.captureAutoSave) {
             val e = LedgerRepository.add(day, parsed.amount, parsed.category, parsed.merchant, parsed.isIncome)
             Cloud.push(e)
-            LedgerRepository.logCapture(raw, tag + "자동 기록: $label")
+            LedgerRepository.logCapture(raw, tag + "자동 기록: $label", pkg, appLabel)
             Notifier.postCaptureSaved(ctx, e.id, label)
             if (!e.isIncome) Notifier.maybeAlertOverspend(ctx)
         } else {
             val p = LedgerRepository.addPending(
                 day, parsed.amount, parsed.merchant, parsed.category, parsed.isIncome, postedAt
             )
-            LedgerRepository.logCapture(raw, tag + "확인 대기: $label")
+            LedgerRepository.logCapture(raw, tag + "확인 대기: $label", pkg, appLabel)
             Notifier.postPendingCapture(ctx, p)
             if (!p.isIncome) Notifier.maybeAlertOverspend(ctx)
         }

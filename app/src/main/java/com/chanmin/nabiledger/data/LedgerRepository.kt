@@ -196,18 +196,20 @@ object LedgerRepository {
         val arr = JSONArray(prefs.getString("captureLog", "[]"))
         (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
-            CaptureLog(o.getLong("at"), o.getString("text"), o.getString("result"))
+            CaptureLog(o.getLong("at"), o.getString("text"), o.getString("result"), o.optString("pkg"), o.optString("label"))
         }
     } catch (e: Exception) {
         emptyList()
     }
 
     @Synchronized
-    fun logCapture(text: String, result: String) {
-        val list = (listOf(CaptureLog(System.currentTimeMillis(), text.take(200), result)) + captureLog()).take(15)
+    fun logCapture(text: String, result: String, pkg: String = "", appLabel: String = "") {
+        val list = (listOf(CaptureLog(System.currentTimeMillis(), text.take(400), result, pkg, appLabel)) + captureLog()).take(30)
         val arr = JSONArray()
         list.forEach {
-            arr.put(org.json.JSONObject().apply { put("at", it.at); put("text", it.text); put("result", it.result) })
+            arr.put(org.json.JSONObject().apply {
+                put("at", it.at); put("text", it.text); put("result", it.result); put("pkg", it.pkg); put("label", it.appLabel)
+            })
         }
         prefs.edit().putString("captureLog", arr.toString()).apply()
     }

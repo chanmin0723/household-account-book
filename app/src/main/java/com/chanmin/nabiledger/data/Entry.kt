@@ -119,4 +119,11 @@ data class PendingCapture(
 }
 
 /** 설정 화면에서 보는 '최근 읽은 결제 알림' (파서 확인용, 기기 안에만 저장) */
-data class CaptureLog(val at: Long, val text: String, val result: String)
+data class CaptureLog(
+    val at: Long,
+    val text: String,
+    val result: String,
+    /** 알림을 보낸 앱 (모임 장부 만들 때 '최근 알림에서 고르기'용) */
+    val pkg: String = "",
+    val appLabel: String = "",
+)

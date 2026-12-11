@@ -3,6 +3,12 @@ package com.chanmin.nabiledger
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.Spacer
+import androidx.activity.compose.BackHandler
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -68,16 +74,35 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_OPEN_TAB = "open_tab"
+        const val EXTRA_BOOK = "book"
+        const val TAB_CLUB = "club"
+    }
+
     private val resumeTick = mutableIntStateOf(0)
+    /** 알림에서 열었을 때 보여줄 모임 장부 id (모임 탭으로 이동) */
+    private val openBook = mutableStateOf<String?>(null)
+
+    private fun readIntent(i: Intent?) {
+        if (i?.getStringExtra(EXTRA_OPEN_TAB) == TAB_CLUB) openBook.value = i.getStringExtra(EXTRA_BOOK) ?: ""
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readIntent(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         LedgerRepository.init(this)
         Cloud.init(this)
         com.chanmin.nabiledger.couple.CoupleRepo.init(this)
+        com.chanmin.nabiledger.club.ClubStore.init(this)
+        readIntent(intent)
         enableEdgeToEdge()
         setContent {
-            NabiTheme { NabiRoot(resumeTick.intValue) }
+            NabiTheme { NabiRoot(resumeTick.intValue, openBook.value) { openBook.value = null } }
         }
     }
 
@@ -99,11 +124,22 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun NabiRoot(resumeTick: Int) {
+private fun NabiRoot(resumeTick: Int, openBook: String?, onOpened: () -> Unit) {
     val ctx = LocalContext.current
     val entries by LedgerRepository.entries.collectAsState()
     val settings by LedgerRepository.settings.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var clubBook by rememberSaveable { mutableStateOf<String?>(null) }
+    // 알림 '이 입금은 뭐냥?'을 눌러 들어오면 모임 탭의 그 장부로
+    LaunchedEffect(openBook) {
+        if (openBook != null) {
+            tab = 4; showSettings = false
+            if (openBook.isNotEmpty()) clubBook = openBook
+            onOpened()
+        }
+    }
+    BackHandler(enabled = showSettings) { showSettings = false }
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Entry?>(null) }
     var editing by remember { mutableStateOf<Entry?>(null) }
@@ -132,7 +168,7 @@ private fun NabiRoot(resumeTick: Int) {
         }
     }
 
-    val titles = listOf("오늘", "달력", "커플", "친구", "설정")
+    val titles = listOf("오늘", "달력", "커플", "친구", "모임")
     Scaffold(
         containerColor = Nabi.Cream,
         topBar = {
@@ -141,16 +177,29 @@ private fun NabiRoot(resumeTick: Int) {
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("🐾 나비 가계부", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Nabi.Brown)
+                if (showSettings) {
+                    IconButton(onClick = { showSettings = false }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로", tint = Nabi.Brown)
+                    }
+                    Text("설정", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Nabi.Brown)
+                } else {
+                    Text("🐾 나비 가계부", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Nabi.Brown)
+                }
+                Spacer(Modifier.weight(1f))
+                if (!showSettings) {
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "설정", tint = Nabi.BrownSoft)
+                    }
+                }
             }
         },
         bottomBar = {
             NavigationBar(containerColor = Nabi.Peach) {
-                listOf(Icons.Filled.Home, Icons.Filled.DateRange, Icons.Filled.Favorite, Icons.Filled.Face, Icons.Filled.Settings)
+                listOf(Icons.Filled.Home, Icons.Filled.DateRange, Icons.Filled.Favorite, Icons.Filled.Face, Icons.AutoMirrored.Filled.List)
                     .forEachIndexed { i, icon ->
                         NavigationBarItem(
-                            selected = tab == i,
-                            onClick = { tab = i },
+                            selected = tab == i && !showSettings,
+                            onClick = { tab = i; showSettings = false },
                             icon = { Icon(icon, contentDescription = titles[i]) },
                             label = { Text(titles[i]) },
                             colors = NavigationBarItemDefaults.colors(
@@ -165,7 +214,7 @@ private fun NabiRoot(resumeTick: Int) {
             }
         },
         floatingActionButton = {
-            if (tab <= 1) {
+            if (tab <= 1 && !showSettings) {
                 FloatingActionButton(
                     onClick = { showAdd = true },
                     containerColor = Nabi.Orange,
@@ -175,7 +224,9 @@ private fun NabiRoot(resumeTick: Int) {
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        when (tab) {
+        if (showSettings) {
+            SettingsScreen(settings, resumeTick, padding)
+        } else when (tab) {
             0 -> HomeScreen(
                 entries, settings, padding,
                 onDelete = { pendingDelete = it },
@@ -192,7 +243,7 @@ private fun NabiRoot(resumeTick: Int) {
             )
             2 -> com.chanmin.nabiledger.ui.CoupleScreen(padding)
             3 -> FriendsScreen(padding)
-            else -> SettingsScreen(settings, resumeTick, padding)
+            else -> com.chanmin.nabiledger.ui.ClubScreen(padding, clubBook) { clubBook = it }
         }
     }
 

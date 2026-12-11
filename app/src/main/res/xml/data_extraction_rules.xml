@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 모임 장부(club/)는 클라우드 백업·기기 이전에서 제외: 회원 이름·금액이 기기 밖으로 나가지 않게 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="club/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="club/" />
+    </device-transfer>
+</data-extraction-rules>

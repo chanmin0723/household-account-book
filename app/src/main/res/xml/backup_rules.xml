@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 이하용: 모임 장부(club/) 백업 제외 -->
+<full-backup-content>
+    <exclude domain="file" path="club/" />
+</full-backup-content>
