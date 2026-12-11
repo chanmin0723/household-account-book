@@ -135,11 +135,11 @@ class ClubReportTest {
     private fun sample(lastBalance: Long?): List<ClubTxn> {
         val list = mutableListOf<ClubTxn>()
         repeat(41) { i -> list += t(1 + i % 20, true, 25_000, "회원$i 11월회비") }   // 1,025,000
-        list += t(30, true, 396, "이자")                                            // 396
+        list += t(30, true, 396, "이자", bal = lastBalance)                                         // 396
         list += t(4, false, 300_000, "11/4 범서다목적체육관 대관")
         list += t(15, false, 300_000, "11/15 범서다목적체육관 4코트 대관")
         list += t(22, false, 420_000, "11/22 월례회 식비")
-        list += t(28, false, 23_620, "셔틀콕 구입", bal = lastBalance)
+        list += t(28, false, 23_620, "셔틀콕 구입")
         return list
     }
 
