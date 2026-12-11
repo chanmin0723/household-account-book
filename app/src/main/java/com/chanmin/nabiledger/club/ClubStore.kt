@@ -20,7 +20,7 @@ data class BookData(
 }
 
 /**
- * 모임 장부 저장소. filesDir/club/ 아래에만 저장 (백업 제외: res/xml/*_rules.xml).
+ * 모임 장부 저장소. filesDir/club/ 아래에만 저장 (백업 제외: res/xml 의 백업 규칙).
  *   club/books.json
  *   club/{bookId}/txns.json · members.json · rules.json · unread.json
  * 네트워크로 나가는 코드는 이 패키지에 없다 (ClubPrivacyTest).
