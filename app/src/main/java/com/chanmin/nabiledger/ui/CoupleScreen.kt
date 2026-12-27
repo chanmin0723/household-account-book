@@ -269,6 +269,7 @@ private fun CoupleHome(padding: PaddingValues, info: CoupleInfo) {
             } else {
                 items(dayEntries, key = { it.id }) { e -> CoupleEntryRow(info, e) { editing = e } }
             }
+            item { PersonSpendCard(info, entries, month) }
         }
         FloatingActionButton(
             onClick = { addingGeneral = true },
@@ -684,6 +685,66 @@ private fun CoupleEntryRow(info: CoupleInfo, e: CoupleEntry, onClick: () -> Unit
             }
             Text("-" + Fmt.won(e.amount), fontWeight = FontWeight.Bold, color = Nabi.Brown)
         }
+    }
+}
+
+/** 맨 아래: 이번 달(달력에서 고른 달) 누가 얼마나 냈는지 */
+@Composable
+private fun PersonSpendCard(info: CoupleInfo, entries: List<CoupleEntry>, month: YearMonth) {
+    val r = CoupleStats.byPerson(entries, CoupleStats.monthRange(month), info.me, info.partner)
+    val meColor = Nabi.Orange
+    val partnerColor = Nabi.PinkDeep
+    WhiteCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("👫 ${month.monthValue}월 누가 얼마나 냈냥", fontWeight = FontWeight.Bold, color = Nabi.Brown, modifier = Modifier.weight(1f))
+            Text("합계 " + Fmt.won(r.total), fontSize = 12.sp, color = Nabi.BrownSoft)
+        }
+        if (r.total == 0L) {
+            Spacer(Modifier.height(6.dp))
+            Text("이 달은 아직 함께 쓴 기록이 없다냥", fontSize = 12.sp, color = Nabi.BrownSoft)
+            return@WhiteCard
+        }
+        Spacer(Modifier.height(10.dp))
+        // 부담 비율 막대 (반반은 절반씩 포함)
+        Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(Nabi.CreamDeep)) {
+            if (r.myShare > 0) Box(Modifier.weight(r.myShare.toFloat()).fillMaxSize().background(meColor))
+            if (r.partnerShare > 0) Box(Modifier.weight(r.partnerShare.toFloat()).fillMaxSize().background(partnerColor))
+        }
+        Spacer(Modifier.height(10.dp))
+        @Composable
+        fun PersonRow(uid: String, name: String, share: Long, alone: Long, count: Int, color: Color) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                AuthorCat(info, uid, 34.dp)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(color))
+                        Text(" $name", fontWeight = FontWeight.Bold, color = Nabi.Ink)
+                        Text("  ${share * 100 / r.total}%", fontSize = 11.sp, color = Nabi.BrownSoft)
+                    }
+                    Text(
+                        "혼자 낸 돈 ${Fmt.won(alone)} (${count}건)" + if (r.half > 0) " + 반반 몫" else "",
+                        fontSize = 11.sp, color = Nabi.BrownSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(Fmt.won(share), fontWeight = FontWeight.Black, color = Nabi.Brown)
+            }
+        }
+        PersonRow(info.me, info.myName, r.myShare, r.mine, r.mineCount, meColor)
+        PersonRow(info.partner, info.partnerName, r.partnerShare, r.partners, r.partnerCount, partnerColor)
+        if (r.half > 0) {
+            Text("반반으로 낸 ${Fmt.won(r.half)} (${r.halfCount}건)은 절반씩 나눠 더했어요", fontSize = 11.sp, color = Nabi.BrownSoft)
+        }
+        Spacer(Modifier.height(8.dp))
+        val settle = r.settleToPartner
+        Text(
+            when {
+                kotlin.math.abs(settle) < 100 -> "딱 반반이다냥 ⚖️"
+                settle > 0 -> "똑같이 나누려면 ${info.myName} → ${info.partnerName} ${Fmt.won(settle)} 보내면 돼요"
+                else -> "똑같이 나누려면 ${info.partnerName} → ${info.myName} ${Fmt.won(-settle)} 보내면 돼요"
+            },
+            fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nabi.MintDeep,
+        )
     }
 }
 

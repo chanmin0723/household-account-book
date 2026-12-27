@@ -240,6 +240,19 @@ object MealStatusCalc {
 
 // ------------------------------------------------------------------ 통계
 
+/** 한 달 동안 사람별로 낸 돈 */
+data class PersonSplit(
+    val mine: Long, val partners: Long, val half: Long,
+    val mineCount: Int, val partnerCount: Int, val halfCount: Int,
+) {
+    /** 반반 몫까지 더한, 실제로 부담한 돈 */
+    val myShare get() = mine + (half - half / 2)
+    val partnerShare get() = partners + half / 2
+    val total get() = mine + partners + half
+    /** 똑같이 나누려면 내가 짝꿍에게 보낼 돈 (음수면 짝꿍이 나에게) */
+    val settleToPartner get() = (partnerShare - myShare) / 2
+}
+
 data class WeekBar(val start: Long, val end: Long, val total: Long, val current: Boolean)
 
 object CoupleStats {
@@ -282,6 +295,23 @@ object CoupleStats {
         val ws = weekStart(today)
         val span = today - ws
         return spentIn(entries, ws..today) to spentIn(entries, (ws - 7)..(ws - 7 + span))
+    }
+
+    /**
+     * 사람별로 낸 돈. payer = 각자 uid 또는 "half"(반반).
+     * 반반은 둘에게 절반씩(홀수 원은 나에게) 나눈다.
+     */
+    fun byPerson(entries: List<CoupleEntry>, range: LongRange, me: String, partner: String): PersonSplit {
+        val l = entries.filter { it.day in range }
+        val half = l.filter { it.payer != me && it.payer != partner }.sumOf { it.amount }
+        return PersonSplit(
+            mine = l.filter { it.payer == me }.sumOf { it.amount },
+            partners = l.filter { it.payer == partner }.sumOf { it.amount },
+            half = half,
+            mineCount = l.count { it.payer == me },
+            partnerCount = l.count { it.payer == partner },
+            halfCount = l.count { it.payer != me && it.payer != partner },
+        )
     }
 
     fun buckets(entries: List<CoupleEntry>, range: LongRange): List<Pair<String, Long>> {

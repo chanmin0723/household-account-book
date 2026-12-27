@@ -102,6 +102,27 @@ class CoupleLogicTest {
         assertEquals(68_500L, b["데이트·기타"])
     }
 
+    @Test fun byPersonSplitsHalfAndSettles() {
+        fun p(d: Int, amt: Long, payer: String) =
+            CoupleEntry("p${n++}", day(2026, 12, d), amt, "식사", "", "", false, payer, "me", n.toLong())
+        val list = listOf(
+            p(1, 30_000, "me"), p(3, 12_000, "me"),
+            p(5, 50_000, "you"),
+            p(7, 21_001, "half"),
+            p(30, 99_000, "you").copy(day = day(2026, 11, 30)),   // 지난달: 제외
+        )
+        val r = CoupleStats.byPerson(list, CoupleStats.monthRange(YearMonth.of(2026, 12)), "me", "you")
+        assertEquals(42_000L, r.mine)
+        assertEquals(50_000L, r.partners)
+        assertEquals(21_001L, r.half)
+        assertEquals(2, r.mineCount)
+        assertEquals(1, r.halfCount)
+        assertEquals(52_501L, r.myShare)          // 42,000 + 10,501
+        assertEquals(60_500L, r.partnerShare)     // 50,000 + 10,500
+        assertEquals(r.total, r.myShare + r.partnerShare)
+        assertEquals(3_999L, r.settleToPartner)   // 짝꿍이 더 냄 → 내가 보냄 (반올림 내림)
+    }
+
     // ---------- 요일별 설정 ----------
 
     @Test fun perDayRulesAndBreakfast() {
